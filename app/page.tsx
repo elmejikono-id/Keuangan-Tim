@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { Plus, Pencil, Trash2, ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowDownLeft, ArrowUpRight, LayoutDashboard, Wallet, ArrowLeftRight, Sparkles } from "lucide-react";
 
 type Income = { id: string; date: string; source: string; usd: number; rate: number; amount_idr: number };
 type Movement = { id: string; date: string; description: string; type: "in" | "out"; amount: number; income_id?: string | null };
@@ -155,10 +155,19 @@ export default function Home() {
   function editMove(x: Movement) { setEditingMove(x.id); setMoveForm({ date: x.date, description: x.description, type: x.type, amount: String(x.amount) }); setNotice("Mode edit mutasi: " + x.description); document.querySelector(".movement-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }
 
   if (!ready) return <main className="loading">Memuat keuangan tim...</main>;
-  return <main className="container">
-    <header className="topbar"><div><p className="eyebrow">FINANCE TRACKER</p><h1>Keuangan Tim</h1><p className="subtitle">Rekap pendapatan dan pergerakan saldo tim.</p></div><div className="status">{supabase ? "● Database terhubung" : "● Mode lokal"}</div></header>
+  return <main className="app-shell">
+    <aside className="sidebar">
+      <div className="brand"><span className="brand-mark"><Sparkles size={18}/></span><span>Keuangan<span className="brand-light">Tim</span></span></div>
+      <p className="side-caption">MENU UTAMA</p>
+      <a className="nav-link active" href="#dashboard"><LayoutDashboard size={17}/>Dashboard</a>
+      <a className="nav-link" href="#income"><Wallet size={17}/>Pendapatan</a>
+      <a className="nav-link" href="#movements"><ArrowLeftRight size={17}/>Mutasi Keuangan</a>
+      <div className="sidebar-bottom"><span className="online-dot"></span><span>{supabase ? "Database terhubung" : "Mode lokal"}</span></div>
+    </aside>
+    <div className="workspace" id="dashboard">
+    <header className="topbar"><div><p className="eyebrow">TEAM FINANCE OVERVIEW</p><h1>Dashboard Keuangan</h1><p className="subtitle">Pantau pendapatan dan pergerakan saldo tim.</p></div><div className="status">{supabase ? "● Database terhubung" : "● Mode lokal"}</div></header>
     {notice && <div className="notice" onClick={() => setNotice("")}>{notice} <span>×</span></div>}
-    <section className="section">
+    <section className="section" id="income">
       <div className="section-heading"><div><span className="number">01</span><h2>Rekap Pendapatan</h2></div><span className="hint">USD dikonversi ke Rupiah per transaksi</span></div>
       <div className="stats">
         <article className="stat"><span>Total pendapatan USD</span><strong>{usd(incomeUsd)}</strong></article>
@@ -175,7 +184,7 @@ export default function Home() {
         {data.incomes.length ? data.incomes.map(x=><tr key={x.id}><td>{x.date}</td><td className="strong">{x.source}</td><td>{usd(Number(x.usd))}</td><td>{money(Number(x.rate))}</td><td className="strong">{money(Number(x.amount_idr))}</td><td className="actions"><button type="button" aria-label="Edit pendapatan" onClick={()=>editIncome(x)}><Pencil size={15}/></button><button type="button" aria-label="Hapus pendapatan" onClick={()=>deleteRow("income",x.id)}><Trash2 size={15}/></button></td></tr>) : <tr><td colSpan={6} className="empty">Belum ada pendapatan.</td></tr>}
       </tbody></table></div>
     </section>
-    <section className="section">
+    <section className="section" id="movements">
       <div className="section-heading"><div><span className="number">02</span><h2>Mutasi Keuangan</h2></div><span className="hint">Catatan uang masuk dan keluar</span></div>
       <div className="stats four">
         <article className="stat"><span>Saldo awal</span><strong>{money(data.opening)}</strong></article>
@@ -196,5 +205,6 @@ export default function Home() {
       </tbody></table></div>
     </section>
     <footer>Keuangan Tim · {supabase ? "Data tersimpan di Supabase" : "Data tersimpan di browser ini"}</footer>
+    </div>
   </main>;
 }
