@@ -18,6 +18,12 @@ create table if not exists public.team_movements (
   created_at timestamptz not null default now()
 );
 
+-- Hubungkan mutasi uang masuk otomatis dengan transaksi pendapatan.
+alter table public.team_movements
+  add column if not exists income_id uuid references public.team_income(id) on delete cascade;
+create unique index if not exists team_movements_income_id_unique
+  on public.team_movements(income_id) where income_id is not null;
+
 create table if not exists public.team_settings (
   id integer primary key check (id = 1),
   opening_balance bigint not null default 0,
