@@ -5,7 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Plus, Pencil, Trash2, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 
 type Income = { id: string; date: string; source: string; usd: number; rate: number; amount_idr: number };
-type Movement = { id: string; date: string; description: string; type: "in" | "out"; amount: number };
+type Movement = { id: string; date: string; description: string; type: "in" | "out"; amount: number; income_id?: string | null };
 type Data = { incomes: Income[]; movements: Movement[]; opening: number };
 
 const money = (n: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n || 0);
@@ -56,14 +56,27 @@ export default function Home() {
     e.preventDefault();
     const usdValue = Number(incomeForm.usd), rate = Number(incomeForm.rate);
     if (!incomeForm.source.trim() || usdValue <= 0 || rate <= 0) return;
-    const row = { date: incomeForm.date, source: incomeForm.source.trim(), usd: usdValue, rate, amount_idr: Math.round(usdValue * rate) };
+    const incomeId = editingIncome || crypto.randomUUID();
+    const row = { id: incomeId, date: incomeForm.date, source: incomeForm.source.trim(), usd: usdValue, rate, amount_idr: Math.round(usdValue * rate) };
+    const linkedMovement = { date: row.date, description: `Pendapatan: ${row.source}`, type: "in" as const, amount: row.amount_idr, income_id: incomeId };
     if (supabase) {
       const result = editingIncome
         ? await supabase.from("team_income").update(row).eq("id", editingIncome)
         : await supabase.from("team_income").insert(row);
       if (result.error) { setNotice(result.error.message); return; }
+      const linked = await supabase.from("team_movements").select("id").eq("income_id", incomeId).maybeSingle();
+      if (linked.error) { setNotice(linked.error.message); return; }
+      const movementResult = linked.data
+        ? await supabase.from("team_movements").update(linkedMovement).eq("id", linked.data.id)
+        : await supabase.from("team_movements").insert(linkedMovement);
+      if (movementResult.error) { setNotice("Pendapatan tersimpan, tetapi mutasi otomatis gagal: " + movementResult.error.message); await refresh(); return; }
     }
-    setData(d => ({ ...d, incomes: editingIncome ? d.incomes.map(x => x.id === editingIncome ? { ...row, id: editingIncome } : x) : [{ ...row, id: crypto.randomUUID() }, ...d.incomes] }));
+    setData(d => {
+      const movements = d.movements.some(x => x.income_id === incomeId)
+        ? d.movements.map(x => x.income_id === incomeId ? { ...x, ...linkedMovement } : x)
+        : [{ ...linkedMovement, id: crypto.randomUUID() }, ...d.movements];
+      return { ...d, incomes: editingIncome ? d.incomes.map(x => x.id === editingIncome ? row : x) : [row, ...d.incomes], movements };
+    });
     setIncomeForm({ date: today(), source: "", usd: "", rate: "" }); setEditingIncome(null); setNotice("Pendapatan tersimpan.");
     await refresh();
   }
@@ -94,10 +107,16 @@ export default function Home() {
   async function deleteRow(kind: "income" | "movement", id: string) {
     if (!confirm("Hapus transaksi ini?")) return;
     if (supabase) {
+      if (kind === "income") {
+        const linkedDelete = await supabase.from("team_movements").delete().eq("income_id", id);
+        if (linkedDelete.error) { setNotice(linkedDelete.error.message); return; }
+      }
       const result = await supabase.from(kind === "income" ? "team_income" : "team_movements").delete().eq("id", id);
       if (result.error) { setNotice(result.error.message); return; }
     }
-    setData(d => kind === "income" ? { ...d, incomes: d.incomes.filter(x => x.id !== id) } : { ...d, movements: d.movements.filter(x => x.id !== id) });
+    setData(d => kind === "income"
+      ? { ...d, incomes: d.incomes.filter(x => x.id !== id), movements: d.movements.filter(x => x.income_id !== id) }
+      : { ...d, movements: d.movements.filter(x => x.id !== id) });
     setNotice("Transaksi dihapus.");
   }
   async function saveOpening() {
