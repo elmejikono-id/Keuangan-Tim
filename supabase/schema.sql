@@ -24,6 +24,14 @@ alter table public.team_movements
 create unique index if not exists team_movements_income_id_unique
   on public.team_movements(income_id) where income_id is not null;
 
+-- Masukkan juga pendapatan lama ke mutasi, tanpa membuat duplikat.
+insert into public.team_movements (date, description, type, amount, income_id)
+select i.date, 'Pendapatan: ' || i.source, 'in', i.amount_idr, i.id
+from public.team_income i
+where not exists (
+  select 1 from public.team_movements m where m.income_id = i.id
+);
+
 create table if not exists public.team_settings (
   id integer primary key check (id = 1),
   opening_balance bigint not null default 0,
