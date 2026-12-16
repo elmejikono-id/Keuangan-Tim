@@ -40,7 +40,21 @@ export default function Home() {
         if (active) { const opening = Number(settings?.opening_balance || 0); setData({ incomes: (inc || []) as Income[], movements: (mov || []) as Movement[], opening }); setOpeningInput(String(opening)); }
       } else {
         const raw = localStorage.getItem("keuangan-tim-v1");
-        if (raw && active) setData(JSON.parse(raw));
+        if (raw && active) {
+          const saved = JSON.parse(raw) as Data;
+          const existingLinks = new Set((saved.movements || []).map(x => x.income_id).filter(Boolean));
+          const autoMovements: Movement[] = (saved.incomes || [])
+            .filter(x => !existingLinks.has(x.id))
+            .map(x => ({
+              id: crypto.randomUUID(),
+              date: x.date,
+              description: `Pendapatan: ${x.source}`,
+              type: "in",
+              amount: Number(x.amount_idr),
+              income_id: x.id
+            }));
+          setData({ ...saved, movements: [...autoMovements, ...(saved.movements || [])] });
+        }
       }
       if (active) setReady(true);
     }
