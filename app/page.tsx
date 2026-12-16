@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { Plus, Pencil, Trash2, Wallet, TrendingUp, ArrowDownLeft, ArrowUpRight, RefreshCw } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 
 type Income = { id: string; date: string; source: string; usd: number; rate: number; amount_idr: number };
 type Movement = { id: string; date: string; description: string; type: "in" | "out"; amount: number };
@@ -37,7 +37,7 @@ export default function Home() {
           supabase.from("team_movements").select("*").order("date", { ascending: false }),
           supabase.from("team_settings").select("*").eq("id", 1).maybeSingle()
         ]);
-        if (active) setData({ incomes: (inc || []) as Income[], movements: (mov || []) as Movement[], opening: Number(settings?.opening_balance || 0) });
+        if (active) { const opening = Number(settings?.opening_balance || 0); setData({ incomes: (inc || []) as Income[], movements: (mov || []) as Movement[], opening }); setOpeningInput(String(opening)); }
       } else {
         const raw = localStorage.getItem("keuangan-tim-v1");
         if (raw && active) setData(JSON.parse(raw));
@@ -89,7 +89,7 @@ export default function Home() {
       supabase.from("team_movements").select("*").order("date", { ascending: false }),
       supabase.from("team_settings").select("*").eq("id", 1).maybeSingle()
     ]);
-    setData({ incomes: (inc || []) as Income[], movements: (mov || []) as Movement[], opening: Number(settings?.opening_balance || 0) });
+    const opening = Number(settings?.opening_balance || 0); setData({ incomes: (inc || []) as Income[], movements: (mov || []) as Movement[], opening }); setOpeningInput(String(opening));
   }
   async function deleteRow(kind: "income" | "movement", id: string) {
     if (!confirm("Hapus transaksi ini?")) return;
