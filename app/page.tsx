@@ -151,8 +151,8 @@ export default function Home() {
   let running = data.opening;
   sortedMoves.forEach(x => { running += x.type === "in" ? Number(x.amount) : -Number(x.amount); balances.set(x.id, running); });
 
-  function editIncome(x: Income) { setEditingIncome(x.id); setIncomeForm({ date: x.date, source: x.source, usd: String(x.usd), rate: String(x.rate) }); }
-  function editMove(x: Movement) { setEditingMove(x.id); setMoveForm({ date: x.date, description: x.description, type: x.type, amount: String(x.amount) }); }
+  function editIncome(x: Income) { setEditingIncome(x.id); setIncomeForm({ date: x.date, source: x.source, usd: String(x.usd), rate: String(x.rate) }); setNotice("Mode edit pendapatan: " + x.source); document.querySelector(".income-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  function editMove(x: Movement) { setEditingMove(x.id); setMoveForm({ date: x.date, description: x.description, type: x.type, amount: String(x.amount) }); setNotice("Mode edit mutasi: " + x.description); document.querySelector(".movement-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }
 
   if (!ready) return <main className="loading">Memuat keuangan tim...</main>;
   return <main className="container">
@@ -172,7 +172,7 @@ export default function Home() {
         <div className="form-action"><span>Hasil: <b>{money(Number(incomeForm.usd || 0) * Number(incomeForm.rate || 0))}</b></span><button className="primary"><Plus size={16}/>{editingIncome ? "Simpan perubahan" : "Tambah pendapatan"}</button></div>
       </form>
       <div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Sumber</th><th>USD</th><th>Kurs</th><th>Rupiah</th><th></th></tr></thead><tbody>
-        {data.incomes.length ? data.incomes.map(x=><tr key={x.id}><td>{x.date}</td><td className="strong">{x.source}</td><td>{usd(Number(x.usd))}</td><td>{money(Number(x.rate))}</td><td className="strong">{money(Number(x.amount_idr))}</td><td className="actions"><button aria-label="Edit" onClick={()=>editIncome(x)}><Pencil size={15}/></button><button aria-label="Hapus" onClick={()=>deleteRow("income",x.id)}><Trash2 size={15}/></button></td></tr>) : <tr><td colSpan={6} className="empty">Belum ada pendapatan.</td></tr>}
+        {data.incomes.length ? data.incomes.map(x=><tr key={x.id}><td>{x.date}</td><td className="strong">{x.source}</td><td>{usd(Number(x.usd))}</td><td>{money(Number(x.rate))}</td><td className="strong">{money(Number(x.amount_idr))}</td><td className="actions"><button type="button" aria-label="Edit pendapatan" onClick={()=>editIncome(x)}><Pencil size={15}/></button><button type="button" aria-label="Hapus pendapatan" onClick={()=>deleteRow("income",x.id)}><Trash2 size={15}/></button></td></tr>) : <tr><td colSpan={6} className="empty">Belum ada pendapatan.</td></tr>}
       </tbody></table></div>
     </section>
     <section className="section">
@@ -192,7 +192,7 @@ export default function Home() {
         <div className="form-action"><span>{moveForm.type === "in" ? <ArrowDownLeft size={15}/> : <ArrowUpRight size={15}/>} {moveForm.type === "in" ? "Kredit" : "Debit"}</span><button className="primary"><Plus size={16}/>{editingMove ? "Simpan perubahan" : "Tambah mutasi"}</button></div>
       </form>
       <div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Keterangan</th><th>Debit</th><th>Kredit</th><th>Saldo berjalan</th><th></th></tr></thead><tbody>
-        {sortedMoves.length ? [...sortedMoves].reverse().map(x=><tr key={x.id}><td>{x.date}</td><td className="strong">{x.description}</td><td className="negative">{x.type==="out" ? money(x.amount) : "—"}</td><td className="positive">{x.type==="in" ? money(x.amount) : "—"}</td><td className="strong">{money(balances.get(x.id) || 0)}</td><td className="actions"><button aria-label="Edit" onClick={()=>editMove(x)}><Pencil size={15}/></button><button aria-label="Hapus" onClick={()=>deleteRow("movement",x.id)}><Trash2 size={15}/></button></td></tr>) : <tr><td colSpan={6} className="empty">Belum ada mutasi keuangan.</td></tr>}
+        {sortedMoves.length ? [...sortedMoves].reverse().map(x=><tr key={x.id}><td>{x.date}</td><td className="strong">{x.description}</td><td className="negative">{x.type==="out" ? money(x.amount) : "—"}</td><td className="positive">{x.type==="in" ? money(x.amount) : "—"}</td><td className="strong">{money(balances.get(x.id) || 0)}</td><td className="actions"><button type="button" aria-label="Edit mutasi" onClick={()=>editMove(x)}><Pencil size={15}/></button><button type="button" aria-label="Hapus mutasi" onClick={()=>deleteRow("movement",x.id)}><Trash2 size={15}/></button></td></tr>) : <tr><td colSpan={6} className="empty">Belum ada mutasi keuangan.</td></tr>}
       </tbody></table></div>
     </section>
     <footer>Keuangan Tim · {supabase ? "Data tersimpan di Supabase" : "Data tersimpan di browser ini"}</footer>
