@@ -1,0 +1,167 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { Plus, Pencil, Trash2, Wallet, TrendingUp, ArrowDownLeft, ArrowUpRight, RefreshCw } from "lucide-react";
+
+type Income = { id: string; date: string; source: string; usd: number; rate: number; amount_idr: number };
+type Movement = { id: string; date: string; description: string; type: "in" | "out"; amount: number };
+type Data = { incomes: Income[]; movements: Movement[]; opening: number };
+
+const money = (n: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n || 0);
+const usd = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n || 0);
+const today = () => new Date().toISOString().slice(0, 10);
+const blank: Data = { incomes: [], movements: [], opening: 0 };
+
+export default function Home() {
+  const [data, setData] = useState<Data>(blank);
+  const [ready, setReady] = useState(false);
+  const [incomeForm, setIncomeForm] = useState({ date: today(), source: "", usd: "", rate: "" });
+  const [moveForm, setMoveForm] = useState({ date: today(), description: "", type: "in" as "in" | "out", amount: "" });
+  const [editingIncome, setEditingIncome] = useState<string | null>(null);
+  const [editingMove, setEditingMove] = useState<string | null>(null);
+  const [openingInput, setOpeningInput] = useState("0");
+  const [notice, setNotice] = useState("");
+  const supabase = useMemo<SupabaseClient | null>(() => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    return url && key ? createClient(url, key) : null;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      if (supabase) {
+        const [{ data: inc }, { data: mov }, { data: settings }] = await Promise.all([
+          supabase.from("team_income").select("*").order("date", { ascending: false }),
+          supabase.from("team_movements").select("*").order("date", { ascending: false }),
+          supabase.from("team_settings").select("*").eq("id", 1).maybeSingle()
+        ]);
+        if (active) setData({ incomes: (inc || []) as Income[], movements: (mov || []) as Movement[], opening: Number(settings?.opening_balance || 0) });
+      } else {
+        const raw = localStorage.getItem("keuangan-tim-v1");
+        if (raw && active) setData(JSON.parse(raw));
+      }
+      if (active) setReady(true);
+    }
+    load();
+    return () => { active = false; };
+  }, [supabase]);
+
+  useEffect(() => {
+    if (ready && !supabase) localStorage.setItem("keuangan-tim-v1", JSON.stringify(data));
+  }, [data, ready, supabase]);
+
+  async function saveIncome(e: React.FormEvent) {
+    e.preventDefault();
+    const usdValue = Number(incomeForm.usd), rate = Number(incomeForm.rate);
+    if (!incomeForm.source.trim() || usdValue <= 0 || rate <= 0) return;
+    const row = { date: incomeForm.date, source: incomeForm.source.trim(), usd: usdValue, rate, amount_idr: Math.round(usdValue * rate) };
+    if (supabase) {
+      const result = editingIncome
+        ? await supabase.from("team_income").update(row).eq("id", editingIncome)
+        : await supabase.from("team_income").insert(row);
+      if (result.error) { setNotice(result.error.message); return; }
+    }
+    setData(d => ({ ...d, incomes: editingIncome ? d.incomes.map(x => x.id === editingIncome ? { ...row, id: editingIncome } : x) : [{ ...row, id: crypto.randomUUID() }, ...d.incomes] }));
+    setIncomeForm({ date: today(), source: "", usd: "", rate: "" }); setEditingIncome(null); setNotice("Pendapatan tersimpan.");
+    await refresh();
+  }
+  async function saveMovement(e: React.FormEvent) {
+    e.preventDefault();
+    const amount = Number(moveForm.amount);
+    if (!moveForm.description.trim() || amount <= 0) return;
+    const row = { date: moveForm.date, description: moveForm.description.trim(), type: moveForm.type, amount };
+    if (supabase) {
+      const result = editingMove
+        ? await supabase.from("team_movements").update(row).eq("id", editingMove)
+        : await supabase.from("team_movements").insert(row);
+      if (result.error) { setNotice(result.error.message); return; }
+    }
+    setData(d => ({ ...d, movements: editingMove ? d.movements.map(x => x.id === editingMove ? { ...row, id: editingMove } : x) : [{ ...row, id: crypto.randomUUID() }, ...d.movements] }));
+    setMoveForm({ date: today(), description: "", type: "in", amount: "" }); setEditingMove(null); setNotice("Mutasi tersimpan.");
+    await refresh();
+  }
+  async function refresh() {
+    if (!supabase) return;
+    const [{ data: inc }, { data: mov }, { data: settings }] = await Promise.all([
+      supabase.from("team_income").select("*").order("date", { ascending: false }),
+      supabase.from("team_movements").select("*").order("date", { ascending: false }),
+      supabase.from("team_settings").select("*").eq("id", 1).maybeSingle()
+    ]);
+    setData({ incomes: (inc || []) as Income[], movements: (mov || []) as Movement[], opening: Number(settings?.opening_balance || 0) });
+  }
+  async function deleteRow(kind: "income" | "movement", id: string) {
+    if (!confirm("Hapus transaksi ini?")) return;
+    if (supabase) {
+      const result = await supabase.from(kind === "income" ? "team_income" : "team_movements").delete().eq("id", id);
+      if (result.error) { setNotice(result.error.message); return; }
+    }
+    setData(d => kind === "income" ? { ...d, incomes: d.incomes.filter(x => x.id !== id) } : { ...d, movements: d.movements.filter(x => x.id !== id) });
+    setNotice("Transaksi dihapus.");
+  }
+  async function saveOpening() {
+    const opening = Number(openingInput || 0);
+    if (supabase) {
+      const result = await supabase.from("team_settings").upsert({ id: 1, opening_balance: opening });
+      if (result.error) { setNotice(result.error.message); return; }
+    }
+    setData(d => ({ ...d, opening })); setNotice("Saldo awal diperbarui.");
+  }
+  const incomeUsd = data.incomes.reduce((s, x) => s + Number(x.usd), 0);
+  const incomeIdr = data.incomes.reduce((s, x) => s + Number(x.amount_idr), 0);
+  const credits = data.movements.filter(x => x.type === "in").reduce((s, x) => s + Number(x.amount), 0);
+  const debits = data.movements.filter(x => x.type === "out").reduce((s, x) => s + Number(x.amount), 0);
+  const balance = data.opening + credits - debits;
+  const sortedMoves = [...data.movements].sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const balances = new Map<string, number>();
+  let running = data.opening;
+  sortedMoves.forEach(x => { running += x.type === "in" ? Number(x.amount) : -Number(x.amount); balances.set(x.id, running); });
+
+  function editIncome(x: Income) { setEditingIncome(x.id); setIncomeForm({ date: x.date, source: x.source, usd: String(x.usd), rate: String(x.rate) }); }
+  function editMove(x: Movement) { setEditingMove(x.id); setMoveForm({ date: x.date, description: x.description, type: x.type, amount: String(x.amount) }); }
+
+  if (!ready) return <main className="loading">Memuat keuangan tim...</main>;
+  return <main className="container">
+    <header className="topbar"><div><p className="eyebrow">FINANCE TRACKER</p><h1>Keuangan Tim</h1><p className="subtitle">Rekap pendapatan dan pergerakan saldo tim.</p></div><div className="status">{supabase ? "● Database terhubung" : "● Mode lokal"}</div></header>
+    {notice && <div className="notice" onClick={() => setNotice("")}>{notice} <span>×</span></div>}
+    <section className="section">
+      <div className="section-heading"><div><span className="number">01</span><h2>Rekap Pendapatan</h2></div><span className="hint">USD dikonversi ke Rupiah per transaksi</span></div>
+      <div className="stats">
+        <article className="stat"><span>Total pendapatan USD</span><strong>{usd(incomeUsd)}</strong></article>
+        <article className="stat"><span>Total pendapatan Rupiah</span><strong>{money(incomeIdr)}</strong></article>
+      </div>
+      <form className="form income-form" onSubmit={saveIncome}>
+        <label>Tanggal<input type="date" value={incomeForm.date} onChange={e=>setIncomeForm({...incomeForm,date:e.target.value})} required /></label>
+        <label>Sumber pendapatan<input placeholder="Contoh: Panda" value={incomeForm.source} onChange={e=>setIncomeForm({...incomeForm,source:e.target.value})} required /></label>
+        <label>USD<input type="number" min="0.01" step="0.01" placeholder="0.00" value={incomeForm.usd} onChange={e=>setIncomeForm({...incomeForm,usd:e.target.value})} required /></label>
+        <label>Kurs (Rp)<input type="number" min="1" step="1" placeholder="17500" value={incomeForm.rate} onChange={e=>setIncomeForm({...incomeForm,rate:e.target.value})} required /></label>
+        <div className="form-action"><span>Hasil: <b>{money(Number(incomeForm.usd || 0) * Number(incomeForm.rate || 0))}</b></span><button className="primary"><Plus size={16}/>{editingIncome ? "Simpan perubahan" : "Tambah pendapatan"}</button></div>
+      </form>
+      <div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Sumber</th><th>USD</th><th>Kurs</th><th>Rupiah</th><th></th></tr></thead><tbody>
+        {data.incomes.length ? data.incomes.map(x=><tr key={x.id}><td>{x.date}</td><td className="strong">{x.source}</td><td>{usd(Number(x.usd))}</td><td>{money(Number(x.rate))}</td><td className="strong">{money(Number(x.amount_idr))}</td><td className="actions"><button aria-label="Edit" onClick={()=>editIncome(x)}><Pencil size={15}/></button><button aria-label="Hapus" onClick={()=>deleteRow("income",x.id)}><Trash2 size={15}/></button></td></tr>) : <tr><td colSpan={6} className="empty">Belum ada pendapatan.</td></tr>}
+      </tbody></table></div>
+    </section>
+    <section className="section">
+      <div className="section-heading"><div><span className="number">02</span><h2>Mutasi Keuangan</h2></div><span className="hint">Catatan uang masuk dan keluar</span></div>
+      <div className="stats four">
+        <article className="stat"><span>Saldo awal</span><strong>{money(data.opening)}</strong></article>
+        <article className="stat"><span>Uang masuk</span><strong className="positive">{money(credits)}</strong></article>
+        <article className="stat"><span>Uang keluar</span><strong className="negative">{money(debits)}</strong></article>
+        <article className="stat dark"><span>Saldo sekarang</span><strong>{money(balance)}</strong></article>
+      </div>
+      <div className="opening"><label>Atur saldo awal <input type="number" min="0" value={openingInput} onChange={e=>setOpeningInput(e.target.value)} /></label><button className="secondary" onClick={saveOpening}>Simpan saldo awal</button></div>
+      <form className="form movement-form" onSubmit={saveMovement}>
+        <label>Tanggal<input type="date" value={moveForm.date} onChange={e=>setMoveForm({...moveForm,date:e.target.value})} required /></label>
+        <label>Keterangan<input placeholder="Contoh: Pendapatan / Operasional" value={moveForm.description} onChange={e=>setMoveForm({...moveForm,description:e.target.value})} required /></label>
+        <label>Jenis<select value={moveForm.type} onChange={e=>setMoveForm({...moveForm,type:e.target.value as "in" | "out"})}><option value="in">Uang masuk</option><option value="out">Uang keluar</option></select></label>
+        <label>Nominal (Rp)<input type="number" min="1" step="1" placeholder="0" value={moveForm.amount} onChange={e=>setMoveForm({...moveForm,amount:e.target.value})} required /></label>
+        <div className="form-action"><span>{moveForm.type === "in" ? <ArrowDownLeft size={15}/> : <ArrowUpRight size={15}/>} {moveForm.type === "in" ? "Kredit" : "Debit"}</span><button className="primary"><Plus size={16}/>{editingMove ? "Simpan perubahan" : "Tambah mutasi"}</button></div>
+      </form>
+      <div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Keterangan</th><th>Debit</th><th>Kredit</th><th>Saldo berjalan</th><th></th></tr></thead><tbody>
+        {sortedMoves.length ? [...sortedMoves].reverse().map(x=><tr key={x.id}><td>{x.date}</td><td className="strong">{x.description}</td><td className="negative">{x.type==="out" ? money(x.amount) : "—"}</td><td className="positive">{x.type==="in" ? money(x.amount) : "—"}</td><td className="strong">{money(balances.get(x.id) || 0)}</td><td className="actions"><button aria-label="Edit" onClick={()=>editMove(x)}><Pencil size={15}/></button><button aria-label="Hapus" onClick={()=>deleteRow("movement",x.id)}><Trash2 size={15}/></button></td></tr>) : <tr><td colSpan={6} className="empty">Belum ada mutasi keuangan.</td></tr>}
+      </tbody></table></div>
+    </section>
+    <footer>Keuangan Tim · {supabase ? "Data tersimpan di Supabase" : "Data tersimpan di browser ini"}</footer>
+  </main>;
+}
