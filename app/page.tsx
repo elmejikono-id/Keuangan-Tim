@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { Plus, Pencil, Trash2, ArrowDownLeft, ArrowUpRight, LayoutDashboard, Wallet, ArrowLeftRight, Sparkles, Download } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowDownLeft, ArrowUpRight, LayoutDashboard, Wallet, ArrowLeftRight, Sparkles, Download, CalendarDays } from "lucide-react";
 
 type Income = { id: string; date: string; source: string; usd: number; rate: number; amount_idr: number };
 type Movement = { id: string; date: string; description: string; type: "in" | "out"; amount: number; income_id?: string | null };
@@ -241,6 +241,7 @@ export default function Home() {
       <a className="nav-link active" href="#dashboard"><LayoutDashboard size={17}/>Dashboard</a>
       <a className="nav-link" href="#income"><Wallet size={17}/>Pendapatan</a>
       <a className="nav-link" href="#movements"><ArrowLeftRight size={17}/>Mutasi Keuangan</a>
+      <a className="nav-link" href="/daily-report"><CalendarDays size={17}/>Daily Report</a>
       <div className="sidebar-bottom"><span className="online-dot"></span><span>{supabase ? "Database terhubung" : "Mode lokal"}</span></div>
     </aside>
     <div className="workspace" id="dashboard">
