@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { Plus, Pencil, Trash2, ArrowDownLeft, ArrowUpRight, LayoutDashboard, Wallet, ArrowLeftRight, Sparkles } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowDownLeft, ArrowUpRight, LayoutDashboard, Wallet, ArrowLeftRight, Sparkles, Download } from "lucide-react";
 
 type Income = { id: string; date: string; source: string; usd: number; rate: number; amount_idr: number };
 type Movement = { id: string; date: string; description: string; type: "in" | "out"; amount: number; income_id?: string | null };
@@ -133,6 +133,31 @@ export default function Home() {
       : { ...d, movements: d.movements.filter(x => x.id !== id) });
     setNotice("Transaksi dihapus.");
   }
+  function exportExcel() {
+    const xmlEscape = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+    const cell = (value: unknown, type: "String" | "Number" = "String") => `<Cell><Data ss:Type="${type}">${xmlEscape(value)}</Data></Cell>`;
+    const incomeRows = [
+      ["Tanggal", "Sumber", "USD", "Kurs (Rp)", "Rupiah"],
+      ...data.incomes.map(x => [x.date, x.source, x.usd, x.rate, x.amount_idr])
+    ];
+    const movementRows = [
+      ["Tanggal", "Keterangan", "Jenis", "Debit (Rp)", "Kredit (Rp)", "Saldo Berjalan (Rp)"],
+      ...[...sortedMoves].map(x => [x.date, x.description, x.type === "in" ? "Uang masuk" : "Uang keluar", x.type === "out" ? x.amount : 0, x.type === "in" ? x.amount : 0, balances.get(x.id) || 0])
+    ];
+    const makeSheet = (name: string, rows: unknown[][], numericColumns: number[]) => `<Worksheet ss:Name="${name}"><Table>${rows.map((row, index) => `<Row>${row.map((value, col) => cell(value, index > 0 && numericColumns.includes(col) ? "Number" : "String")).join("")}</Row>`).join("")}</Table></Worksheet>`;
+    const workbook = `<?xml version="1.0" encoding="UTF-8"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${makeSheet("Pendapatan", incomeRows, [2,3,4])}${makeSheet("Mutasi Keuangan", movementRows, [3,4,5])}</Workbook>`;
+    const blob = new Blob(["\\uFEFF", workbook], { type: "application/vnd.ms-excel;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `Keuangan-Tim-${today()}.xls`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setNotice("File Excel berhasil disiapkan.");
+  }
+
   async function saveOpening() {
     const opening = Number(openingInput || 0);
     if (supabase) {
@@ -165,7 +190,7 @@ export default function Home() {
       <div className="sidebar-bottom"><span className="online-dot"></span><span>{supabase ? "Database terhubung" : "Mode lokal"}</span></div>
     </aside>
     <div className="workspace" id="dashboard">
-    <header className="topbar"><div><p className="eyebrow">TEAM FINANCE OVERVIEW</p><h1>Dashboard Keuangan</h1><p className="subtitle">Pantau pendapatan dan pergerakan saldo tim.</p></div><div className="status">{supabase ? "● Database terhubung" : "● Mode lokal"}</div></header>
+    <header className="topbar"><div><p className="eyebrow">TEAM FINANCE OVERVIEW</p><h1>Dashboard Keuangan</h1><p className="subtitle">Pantau pendapatan dan pergerakan saldo tim.</p></div><div className="top-actions"><button type="button" className="export-button" onClick={exportExcel}><Download size={16}/>Export Excel</button><div className="status">{supabase ? "● Database terhubung" : "● Mode lokal"}</div></div></header>
     {notice && <div className="notice" onClick={() => setNotice("")}>{notice} <span>×</span></div>}
     <section className="section" id="income">
       <div className="section-heading"><div><span className="number">01</span><h2>Rekap Pendapatan</h2></div><span className="hint">USD dikonversi ke Rupiah per transaksi</span></div>
