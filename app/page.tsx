@@ -145,29 +145,51 @@ export default function Home() {
       : { ...d, movements: d.movements.filter(x => x.id !== id) });
     setNotice("Transaksi dihapus.");
   }
-  function exportExcel() {
-    const xmlEscape = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-    const cell = (value: unknown, type: "String" | "Number" = "String") => `<Cell><Data ss:Type="${type}">${xmlEscape(value)}</Data></Cell>`;
-    const incomeRows = [
-      ["Tanggal", "Sumber", "USD", "Kurs (Rp)", "Rupiah"],
-      ...data.incomes.map(x => [x.date, x.source, x.usd, x.rate, x.amount_idr])
-    ];
-    const movementRows = [
-      ["Tanggal", "Keterangan", "Jenis", "Debit (Rp)", "Kredit (Rp)", "Saldo Berjalan (Rp)"],
-      ...[...sortedMoves].map(x => [x.date, x.description, x.type === "in" ? "Uang masuk" : "Uang keluar", x.type === "out" ? x.amount : 0, x.type === "in" ? x.amount : 0, balances.get(x.id) || 0])
-    ];
-    const makeSheet = (name: string, rows: unknown[][], numericColumns: number[]) => `<Worksheet ss:Name="${name}"><Table>${rows.map((row, index) => `<Row>${row.map((value, col) => cell(value, index > 0 && numericColumns.includes(col) ? "Number" : "String")).join("")}</Row>`).join("")}</Table></Worksheet>`;
-    const workbook = `<?xml version="1.0" encoding="UTF-8"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${makeSheet("Pendapatan", incomeRows, [2,3,4])}${makeSheet("Mutasi Keuangan", movementRows, [3,4,5])}</Workbook>`;
-    const blob = new Blob(["\uFEFF", workbook], { type: "application/vnd.ms-excel;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `Keuangan-Tim-${today()}.xls`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    setNotice("File Excel berhasil disiapkan.");
+  async function exportExcel(mode: "all" | "movements" = "all") {
+    try {
+      const XLSX = await import("xlsx-js-style");
+      const wb = XLSX.utils.book_new();
+      const titleStyle = { font: { name: "Aptos Display", sz: 16, bold: true, color: { rgb: "FFFFFF" } }, fill: { fgColor: { rgb: "087F79" } }, alignment: { vertical: "center" } };
+      const subtitleStyle = { font: { name: "Aptos", sz: 10, color: { rgb: "526B68" }, italic: true } };
+      const headerStyle = { font: { name: "Aptos", sz: 10, bold: true, color: { rgb: "FFFFFF" } }, fill: { fgColor: { rgb: "146F6B" } }, alignment: { horizontal: "center", vertical: "center", wrapText: true }, border: { bottom: { style: "medium", color: { rgb: "0B5753" } } } };
+      const textStyle = { font: { name: "Aptos", sz: 10, color: { rgb: "263F3D" } }, alignment: { vertical: "center" } };
+      const numberStyle = { ...textStyle, numFmt: '#,##0;[Red]-#,##0;-' };
+      const currencyStyle = { ...textStyle, numFmt: '"Rp" #,##0;[Red]-"Rp" #,##0;-' };
+      const usdStyle = { ...textStyle, numFmt: '"$" #,##0.00;[Red]-"$" #,##0.00;-' };
+      const border = { top: { style: "thin", color: { rgb: "DCE9E7" } }, bottom: { style: "thin", color: { rgb: "DCE9E7" } } };
+      const makeReportSheet = (name: string, title: string, subtitle: string, headers: string[], rows: (string | number)[][], widths: number[], formats: Record<number, unknown>, summary?: (string | number)[][]) => {
+        const aoa: (string | number)[][] = [[title], [subtitle], [], headers, ...rows];
+        if (summary?.length) aoa.push([], ...summary);
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        const lastCol = headers.length - 1;
+        ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: lastCol } }, { s: { r: 1, c: 0 }, e: { r: 1, c: lastCol } }];
+        ws["!cols"] = widths.map(wch => ({ wch }));
+        ws["!rows"] = [{ hpt: 30 }, { hpt: 22 }, { hpt: 8 }, { hpt: 26 }];
+        const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
+        for (let R = 0; R <= range.e.r; R++) for (let C = 0; C <= range.e.c; C++) {
+          const cell = ws[XLSX.utils.encode_cell({ r: R, c: C })];
+          if (!cell) continue;
+          if (R === 0) cell.s = titleStyle;
+          else if (R === 1) cell.s = subtitleStyle;
+          else if (R === 3) cell.s = headerStyle;
+          else if (R >= 4 && R < 4 + rows.length) {
+            cell.s = { ...(formats[C] as object || textStyle), border, fill: { fgColor: { rgb: (R - 4) % 2 ? "F2F8F7" : "FFFFFF" } } };
+          } else if (R >= 4 + rows.length && cell.v !== undefined) cell.s = { ...textStyle, font: { ...textStyle.font, bold: true } };
+        }
+        ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 3, c: 0 }, e: { r: 3 + rows.length, c: lastCol } }) };
+        XLSX.utils.book_append_sheet(wb, ws, name);
+      };
+      if (mode === "all") {
+        const incomeRows = data.incomes.map(x => [x.date, x.source, Number(x.usd), Number(x.rate), Number(x.amount_idr)]);
+        makeReportSheet("Pendapatan", "LAPORAN PENDAPATAN TIM", "Rekap pendapatan • Diekspor " + new Date().toLocaleString("id-ID"), ["Tanggal", "Sumber Pendapatan", "USD", "Kurs (Rp)", "Total (Rp)"], incomeRows, [15, 28, 16, 18, 20], { 2: usdStyle, 3: currencyStyle, 4: currencyStyle }, [["TOTAL", "", incomeUsd, "", incomeIdr]]);
+      }
+      const movementRows = [...sortedMoves].reverse().map(x => [x.date, x.description, x.type === "in" ? "Uang masuk" : "Uang keluar", x.type === "in" ? Number(x.amount) : 0, x.type === "out" ? Number(x.amount) : 0, balances.get(x.id) || 0]);
+      makeReportSheet("Mutasi Keuangan", "LAPORAN MUTASI KEUANGAN", "Saldo awal: " + money(data.opening) + " • Diekspor " + new Date().toLocaleString("id-ID"), ["Tanggal", "Keterangan", "Jenis", "Uang Masuk (Rp)", "Uang Keluar (Rp)", "Saldo (Rp)"], movementRows, [15, 34, 17, 21, 21, 21], { 3: currencyStyle, 4: currencyStyle, 5: currencyStyle }, [["TOTAL", "", "", credits, debits, balance]]);
+      XLSX.writeFile(wb, `Keuangan-Tim-${mode === "movements" ? "Mutasi-" : ""}${today()}.xlsx`, { compression: true });
+      setNotice("Laporan Excel berhasil dibuat.");
+    } catch (error) {
+      setNotice("Gagal membuat Excel: " + (error instanceof Error ? error.message : "Kesalahan tidak diketahui"));
+    }
   }
 
   async function saveOpening() {
@@ -202,7 +224,7 @@ export default function Home() {
       <div className="sidebar-bottom"><span className="online-dot"></span><span>{supabase ? "Database terhubung" : "Mode lokal"}</span></div>
     </aside>
     <div className="workspace" id="dashboard">
-    <header className="topbar"><div><p className="eyebrow">TEAM FINANCE OVERVIEW</p><h1>Dashboard Keuangan</h1><p className="subtitle">Pantau pendapatan dan pergerakan saldo tim.</p></div><div className="top-actions"><button type="button" className="export-button" onClick={exportExcel}><Download size={16}/>Export Excel</button><div className="status">{supabase ? "● Database terhubung" : "● Mode lokal"}</div></div></header>
+    <header className="topbar"><div><p className="eyebrow">TEAM FINANCE OVERVIEW</p><h1>Dashboard Keuangan</h1><p className="subtitle">Pantau pendapatan dan pergerakan saldo tim.</p></div><div className="top-actions"><button type="button" className="export-button" onClick={() => exportExcel("all")}><Download size={16}/>Export Excel</button><div className="status">{supabase ? "● Database terhubung" : "● Mode lokal"}</div></div></header>
     {notice && <div className="notice" onClick={() => setNotice("")}>{notice} <span>×</span></div>}
     <section className="section" id="income">
       <div className="section-heading"><div><span className="number">01</span><h2>Rekap Pendapatan</h2></div><span className="hint">USD dikonversi ke Rupiah per transaksi</span></div>
@@ -222,7 +244,7 @@ export default function Home() {
       </tbody></table></div>
     </section>
     <section className="section" id="movements">
-      <div className="section-heading"><div><span className="number">02</span><h2>Mutasi Keuangan</h2></div><span className="hint">Catatan uang masuk dan keluar</span></div>
+      <div className="section-heading"><div><span className="number">02</span><h2>Mutasi Keuangan</h2></div><div className="section-tools"><span className="hint">Catatan uang masuk dan keluar</span><button type="button" className="export-button" onClick={() => exportExcel("movements")}><Download size={16}/>Export Mutasi</button></div></div>
       <div className="stats four">
         <article className="stat"><span>Saldo awal</span><strong>{money(data.opening)}</strong></article>
         <article className="stat"><span>Uang masuk</span><strong className="positive">{money(credits)}</strong></article>
