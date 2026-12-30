@@ -32,12 +32,24 @@ export default function Home() {
     let active = true;
     async function load() {
       if (supabase) {
-        const [{ data: inc }, { data: mov }, { data: settings }] = await Promise.all([
+        const [incomeResult, movementResult, settingsResult] = await Promise.all([
           supabase.from("team_income").select("*").order("date", { ascending: false }),
           supabase.from("team_movements").select("*").order("date", { ascending: false }),
           supabase.from("team_settings").select("*").eq("id", 1).maybeSingle()
         ]);
-        if (active) { const opening = Number(settings?.opening_balance || 0); setData({ incomes: (inc || []) as Income[], movements: (mov || []) as Movement[], opening }); setOpeningInput(String(opening)); }
+        const loadError = incomeResult.error || movementResult.error || settingsResult.error;
+        if (loadError) {
+          if (active) {
+            setNotice("Gagal membaca data Supabase: " + loadError.message + ". Data tidak dihapus; periksa project URL, izin tabel, dan RLS.");
+            setReady(true);
+          }
+          return;
+        }
+        if (active) {
+          const opening = Number(settingsResult.data?.opening_balance || 0);
+          setData({ incomes: (incomeResult.data || []) as Income[], movements: (movementResult.data || []) as Movement[], opening });
+          setOpeningInput(String(opening));
+        }
       } else {
         const raw = localStorage.getItem("keuangan-tim-v1");
         if (raw && active) {
