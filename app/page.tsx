@@ -149,42 +149,62 @@ export default function Home() {
     try {
       const XLSX = await import("xlsx-js-style");
       const wb = XLSX.utils.book_new();
-      const titleStyle = { font: { name: "Aptos Display", sz: 16, bold: true, color: { rgb: "FFFFFF" } }, fill: { fgColor: { rgb: "087F79" } }, alignment: { vertical: "center" } };
-      const subtitleStyle = { font: { name: "Aptos", sz: 10, color: { rgb: "526B68" }, italic: true } };
-      const headerStyle = { font: { name: "Aptos", sz: 10, bold: true, color: { rgb: "FFFFFF" } }, fill: { fgColor: { rgb: "146F6B" } }, alignment: { horizontal: "center", vertical: "center", wrapText: true }, border: { bottom: { style: "medium", color: { rgb: "0B5753" } } } };
-      const textStyle = { font: { name: "Aptos", sz: 10, color: { rgb: "263F3D" } }, alignment: { vertical: "center" } };
-      const numberStyle = { ...textStyle, numFmt: '#,##0;[Red]-#,##0;-' };
-      const currencyStyle = { ...textStyle, numFmt: '"Rp" #,##0;[Red]-"Rp" #,##0;-' };
-      const usdStyle = { ...textStyle, numFmt: '"$" #,##0.00;[Red]-"$" #,##0.00;-' };
-      const border = { top: { style: "thin", color: { rgb: "DCE9E7" } }, bottom: { style: "thin", color: { rgb: "DCE9E7" } } };
-      const makeReportSheet = (name: string, title: string, subtitle: string, headers: string[], rows: (string | number)[][], widths: number[], formats: Record<number, unknown>, summary?: (string | number)[][]) => {
-        const aoa: (string | number)[][] = [[title], [subtitle], [], headers, ...rows];
-        if (summary?.length) aoa.push([], ...summary);
+      const colors = { teal: "087F83", tealDark: "096D70", tealLight: "E5F3EF", mint: "DDF3EC", ink: "203B3B", body: "344F4D", muted: "718B8B", line: "D5E5E1", stripe: "F3F9F7", white: "FFFFFF" };
+      const font = { name: "Aptos", sz: 10, color: { rgb: colors.body } };
+      const border = {
+        top: { style: "thin", color: { rgb: colors.line } },
+        bottom: { style: "thin", color: { rgb: colors.line } },
+        left: { style: "thin", color: { rgb: "E5EFEC" } },
+        right: { style: "thin", color: { rgb: "E5EFEC" } }
+      };
+      const moneyStyle = { font, numFmt: '"Rp" #,##0;[Red]-"Rp" #,##0;-', alignment: { horizontal: "right", vertical: "center" } };
+      const usdStyle = { font, numFmt: '"$" #,##0.00;[Red]-"$" #,##0.00;-', alignment: { horizontal: "right", vertical: "center" } };
+      const makeSheet = (sheetName: string, reportTitle: string, subtitle: string, headers: string[], rows: (string | number)[][], widths: number[], formatByCol: Record<number, unknown>, totalValues: (string | number)[]) => {
+        const aoa: (string | number)[][] = [[reportTitle], [subtitle], [], headers, ...rows, totalValues];
         const ws = XLSX.utils.aoa_to_sheet(aoa);
         const lastCol = headers.length - 1;
-        ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: lastCol } }, { s: { r: 1, c: 0 }, e: { r: 1, c: lastCol } }];
+        const lastDataRow = 3 + rows.length;
+        const totalRow = 4 + rows.length;
+        ws["!merges"] = [
+          { s: { r: 0, c: 0 }, e: { r: 0, c: lastCol } },
+          { s: { r: 1, c: 0 }, e: { r: 1, c: lastCol } }
+        ];
         ws["!cols"] = widths.map(wch => ({ wch }));
-        ws["!rows"] = [{ hpt: 30 }, { hpt: 22 }, { hpt: 8 }, { hpt: 26 }];
-        const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
-        for (let R = 0; R <= range.e.r; R++) for (let C = 0; C <= range.e.c; C++) {
-          const cell = ws[XLSX.utils.encode_cell({ r: R, c: C })];
-          if (!cell) continue;
-          if (R === 0) cell.s = titleStyle;
-          else if (R === 1) cell.s = subtitleStyle;
-          else if (R === 3) cell.s = headerStyle;
-          else if (R >= 4 && R < 4 + rows.length) {
-            cell.s = { ...(formats[C] as object || textStyle), border, fill: { fgColor: { rgb: (R - 4) % 2 ? "F2F8F7" : "FFFFFF" } } };
-          } else if (R >= 4 + rows.length && cell.v !== undefined) cell.s = { ...textStyle, font: { ...textStyle.font, bold: true } };
+        ws["!rows"] = [{ hpt: 34 }, { hpt: 22 }, { hpt: 10 }, { hpt: 28 }, ...rows.map(() => ({ hpt: 23 })), { hpt: 29 }];
+        ws["!freeze"] = { xSplit: 0, ySplit: 4, topLeftCell: "A5", activePane: "bottomLeft", state: "frozen" };
+        ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 3, c: 0 }, e: { r: Math.max(3, lastDataRow), c: lastCol } }) };
+        for (let c = 0; c <= lastCol; c++) {
+          const titleCell = ws[XLSX.utils.encode_cell({ r: 0, c })];
+          if (titleCell) titleCell.s = { font: { name: "Aptos Display", sz: 16, bold: true, color: { rgb: colors.white } }, fill: { fgColor: { rgb: colors.teal } }, alignment: { vertical: "center", horizontal: c === 0 ? "left" : "center", indent: c === 0 ? 1 : 0 } };
+          const subtitleCell = ws[XLSX.utils.encode_cell({ r: 1, c })];
+          if (subtitleCell) subtitleCell.s = { font: { name: "Aptos", sz: 9, italic: true, color: { rgb: colors.muted } }, fill: { fgColor: { rgb: "F7FBFA" } }, alignment: { vertical: "center", horizontal: "left", indent: 1 } };
+          const headerCell = ws[XLSX.utils.encode_cell({ r: 3, c })];
+          if (headerCell) headerCell.s = { font: { name: "Aptos", sz: 10, bold: true, color: { rgb: "526F6B" } }, fill: { fgColor: { rgb: colors.tealLight } }, alignment: { horizontal: "center", vertical: "center", wrapText: true }, border: { top: { style: "thin", color: { rgb: colors.line } }, bottom: { style: "medium", color: { rgb: colors.teal } }, left: { style: "thin", color: { rgb: colors.line } }, right: { style: "thin", color: { rgb: colors.line } } } };
         }
-        ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 3, c: 0 }, e: { r: 3 + rows.length, c: lastCol } }) };
-        XLSX.utils.book_append_sheet(wb, ws, name);
+        for (let r = 4; r < totalRow; r++) {
+          for (let c = 0; c <= lastCol; c++) {
+            const cell = ws[XLSX.utils.encode_cell({ r, c })];
+            if (!cell) continue;
+            const format = formatByCol[c] as object | undefined;
+            cell.s = { ...(format || { font, alignment: { vertical: "center", horizontal: c === 0 ? "center" : "left" } }), border, fill: { fgColor: { rgb: (r - 4) % 2 === 0 ? colors.white : colors.stripe } } };
+          }
+        }
+        for (let c = 0; c <= lastCol; c++) {
+          const cell = ws[XLSX.utils.encode_cell({ r: totalRow, c })];
+          if (!cell) continue;
+          cell.s = { font: { name: "Aptos", sz: 10, bold: true, color: { rgb: colors.ink } }, fill: { fgColor: { rgb: colors.mint } }, border: { top: { style: "medium", color: { rgb: colors.teal } }, bottom: { style: "thin", color: { rgb: colors.line } } }, alignment: { vertical: "center", horizontal: c >= lastCol - 1 ? "right" : "left" } };
+          if (formatByCol[c]) cell.s = { ...cell.s, ...(formatByCol[c] as object), fill: { fgColor: { rgb: colors.mint } }, font: { name: "Aptos", sz: 10, bold: true, color: { rgb: colors.ink } }, border: { top: { style: "medium", color: { rgb: colors.teal } }, bottom: { style: "thin", color: { rgb: colors.line } } } };
+        }
+        ws["!pageSetup"] = { paperSize: 9, orientation: "landscape", fitToWidth: 1, fitToHeight: 0 };
+        ws["!margins"] = { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
+        XLSX.utils.book_append_sheet(wb, ws, sheetName);
       };
       if (mode === "all") {
         const incomeRows = data.incomes.map(x => [x.date, x.source, Number(x.usd), Number(x.rate), Number(x.amount_idr)]);
-        makeReportSheet("Pendapatan", "LAPORAN PENDAPATAN TIM", "Rekap pendapatan • Diekspor " + new Date().toLocaleString("id-ID"), ["Tanggal", "Sumber Pendapatan", "USD", "Kurs (Rp)", "Total (Rp)"], incomeRows, [15, 28, 16, 18, 20], { 2: usdStyle, 3: currencyStyle, 4: currencyStyle }, [["TOTAL", "", incomeUsd, "", incomeIdr]]);
+        makeSheet("Pendapatan", "LAPORAN PENDAPATAN TIM", "Rekap pendapatan  •  Diekspor " + new Date().toLocaleString("id-ID"), ["TANGGAL", "SUMBER PENDAPATAN", "USD", "KURS (RP)", "TOTAL (RP)"], incomeRows, [16, 32, 17, 19, 21], { 0: { font, alignment: { horizontal: "center", vertical: "center" } }, 2: usdStyle, 3: moneyStyle, 4: moneyStyle }, ["TOTAL", "", incomeUsd, "", incomeIdr]);
       }
       const movementRows = [...sortedMoves].reverse().map(x => [x.date, x.description, x.type === "in" ? "Uang masuk" : "Uang keluar", x.type === "in" ? Number(x.amount) : 0, x.type === "out" ? Number(x.amount) : 0, balances.get(x.id) || 0]);
-      makeReportSheet("Mutasi Keuangan", "LAPORAN MUTASI KEUANGAN", "Saldo awal: " + money(data.opening) + " • Diekspor " + new Date().toLocaleString("id-ID"), ["Tanggal", "Keterangan", "Jenis", "Uang Masuk (Rp)", "Uang Keluar (Rp)", "Saldo (Rp)"], movementRows, [15, 34, 17, 21, 21, 21], { 3: currencyStyle, 4: currencyStyle, 5: currencyStyle }, [["TOTAL", "", "", credits, debits, balance]]);
+      makeSheet("Mutasi Keuangan", "LAPORAN MUTASI KEUANGAN", "Saldo awal: " + money(data.opening) + "  •  Diekspor " + new Date().toLocaleString("id-ID"), ["TANGGAL", "KETERANGAN", "JENIS", "UANG MASUK (RP)", "UANG KELUAR (RP)", "SALDO (RP)"], movementRows, [16, 36, 18, 22, 22, 22], { 0: { font, alignment: { horizontal: "center", vertical: "center" } }, 3: moneyStyle, 4: moneyStyle, 5: moneyStyle }, ["TOTAL", "", "", credits, debits, balance]);
       XLSX.writeFile(wb, `Keuangan-Tim-${mode === "movements" ? "Mutasi-" : ""}${today()}.xlsx`, { compression: true });
       setNotice("Laporan Excel berhasil dibuat.");
     } catch (error) {
