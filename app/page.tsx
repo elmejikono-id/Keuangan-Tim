@@ -158,7 +158,7 @@ export default function Home() {
     ];
     const makeSheet = (name: string, rows: unknown[][], numericColumns: number[]) => `<Worksheet ss:Name="${name}"><Table>${rows.map((row, index) => `<Row>${row.map((value, col) => cell(value, index > 0 && numericColumns.includes(col) ? "Number" : "String")).join("")}</Row>`).join("")}</Table></Worksheet>`;
     const workbook = `<?xml version="1.0" encoding="UTF-8"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${makeSheet("Pendapatan", incomeRows, [2,3,4])}${makeSheet("Mutasi Keuangan", movementRows, [3,4,5])}</Workbook>`;
-    const blob = new Blob(["\\uFEFF", workbook], { type: "application/vnd.ms-excel;charset=utf-8" });
+    const blob = new Blob(["\uFEFF", workbook], { type: "application/vnd.ms-excel;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
